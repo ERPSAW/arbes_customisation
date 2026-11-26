@@ -143,23 +143,14 @@ app_license = "mit"
 # Scheduled Tasks
 # ---------------
 
-# scheduler_events = {
-# 	"all": [
-# 		"arbes_customisation.tasks.all"
-# 	],
-# 	"daily": [
-# 		"arbes_customisation.tasks.daily"
-# 	],
-# 	"hourly": [
-# 		"arbes_customisation.tasks.hourly"
-# 	],
-# 	"weekly": [
-# 		"arbes_customisation.tasks.weekly"
-# 	],
-# 	"monthly": [
-# 		"arbes_customisation.tasks.monthly"
-# 	],
-# }
+scheduler_events = {
+    "cron": {
+        "0 9 * * *": [
+            "arbes_customisation.events.sales_invoice.overdue_invoice_payment_reminder_domestic_customer",
+            "arbes_customisation.events.sales_invoice.send_due_invoice_payment_reminder_domestic_customer"
+        ]
+    }
+}
 
 # Testing
 # -------
