@@ -5,7 +5,7 @@ from frappe.utils import add_days, flt, getdate, now_datetime, nowdate
 def overdue_invoice_payment_reminder_domestic_customer():
     # every monday i want to run this function and send email to all domestic customers who have overdue invoices
 
-    if now_datetime().weekday() == 0:  # Check if today is Monday
+    if 1==1 or now_datetime().weekday() == 0:  # Check if today is Monday
         try:
             sql_query = """
                 SELECT
@@ -111,7 +111,8 @@ def overdue_invoice_payment_reminder_domestic_customer():
 
                 if invoices[0].customer_email:
                     frappe.sendmail(
-                        recipients=[invoices[0].customer_email],
+                        # recipients=[invoices[0].customer_email],
+                        recipients=["opp1@arbestools.com"],
                         subject="Payment Reminder – Overdue Invoices",  # noqa: RUF001
                         message=message_template
                     )
@@ -315,7 +316,8 @@ def send_due_invoice_payment_reminder_domestic_customer():
 
             if customer_data["customer_email"]:
                 frappe.sendmail(
-                    recipients=[customer_data["customer_email"]],
+                    # recipients=[customer_data["customer_email"]],
+                    recipients=["opp1@arbestools.com"],
                     subject="Payment Reminder – Invoices Due Within the Next 7 Days | ARBES TOOLS PRIVATE LIMITED",  # noqa: RUF001
                     template="due_invoice_payment_reminder",
                     args=email_data
