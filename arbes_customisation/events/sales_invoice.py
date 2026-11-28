@@ -17,7 +17,8 @@ def overdue_invoice_payment_reminder_domestic_customer():
                     si.customer_name,
                     si.po_no,
                     si.po_date,
-                    c.email_id as customer_email
+                    c.email_id as customer_email,
+                    CONCAT_WS(' ', c.first_name, c.last_name) AS customer_full_name
                 FROM
                     `tabSales Invoice` si
                 LEFT JOIN
@@ -46,15 +47,17 @@ def overdue_invoice_payment_reminder_domestic_customer():
 
             for customer_name, invoices in customer_dict.items():
                 message_template = f"""
-                    <p>Dear <strong>{customer_name}</strong>,</p>
+                    Dear <strong>{invoices[0].customer_full_name or customer_name}</strong>,<br>
 
-                    <p>We would like to draw your attention to the outstanding payments listed below, which are overdue as per the agreed payment terms. We request your assistance in arranging their prompt release and confirming the expected payment date.</p>
+                    We would like to kindly bring to your attention that the invoice(s) listed below remains outstanding beyond the agreed payment terms. We would appreciate your assistance in arranging payment at your earliest convenience and confirming the expected payment date.
+                    <br>
 
                     <table border="1" cellpadding="5" cellspacing="0">
                         <tr>
                             <th>Invoice No.</th>
                             <th>Invoice Date</th>
-                            <th>PO No. & Date</th>
+                            <th>PO No</th>
+                            <th>PO Date</th>
                             <th>Invoice Amount</th>
                             <th>Outstanding Amount</th>
                             <th>Due Date</th>
@@ -69,7 +72,8 @@ def overdue_invoice_payment_reminder_domestic_customer():
                             <tr>
                                 <td>{invoice.name}</td>
                                 <td>{invoice.posting_date.strftime('%d/%m/%Y')}</td>
-                                <td>{invoice.po_no} {"/" + invoice.po_date.strftime('%d/%m/%Y') if invoice.po_date else ''}</td>
+                                <td>{invoice.po_no}</td>
+                                <td>{invoice.po_date.strftime('%d/%m/%Y') if invoice.po_date else ''}</td>
                                 <td>{currency_symbol} {invoice.grand_total:,.2f}</td>
                                 <td>{currency_symbol} {invoice.outstanding_amount:,.2f}</td>
                                 <td>{invoice.due_date.strftime('%d/%m/%Y')}</td>
@@ -80,30 +84,24 @@ def overdue_invoice_payment_reminder_domestic_customer():
 
                 message_template += f"""
                         <tr>
-                            <td colspan="3"><strong>Total</strong></td>
+                            <td colspan="4"><strong>Total</strong></td>
                             <td><strong>{currency_symbol} {total_grand_total:,.2f}</td>
                             <td><strong>{currency_symbol} {total_outstanding:,.2f}</td>
                             <td></td>
                         </tr>
                     </table>
-                    <p>Copies of the invoices are attached for your reference.</p>
+                    Please remit the payment to our bank account:<br>
+                    <strong>Beneficiary:</strong> Arbes Tools Private Limited<br>
+                    <strong>Bank:</strong> Union Bank of India<br>
+                    <strong>Branch:</strong> Mahape Branch, Navi Mumbai, Maharashtra 400710<br>
+                    <strong>Account No.:</strong> 559605010003018<br>
+                    <strong>IFSC:</strong> UBIN0555967<br>
 
-                    <p>Please remit the payment to our bank account:</p>
-                    <p><strong>Beneficiary:</strong> Arbes Tools Pvt. Ltd.</p>
-                    <p><strong>Bank:</strong> UNION BANK OF INDIA</p>
-                    <p><strong>Branch:</strong> MAHAPE BRANCH</p>
-                    <p><strong>Account No.:</strong> 559605010003018</p>
-                    <p><strong>IFSC:</strong>  UBIN0555967</p>
-                    <p><strong>SWIFT:</strong> N/A</p>
+                    We appreciate your prompt attention to this matter and look forward to your confirmation. If payment has already been made, please share the transaction details so we can update our records.
+                    <br><br>
 
-                    <p>Kindly mention the invoice numbers in the payment reference and share the remittance advice / UTR number once payment is made.</p>
-
-                    <p>If payment has already been processed, please share the transaction details so that we can reconcile our records.</p>
-
-                    <p>Thank you for your prompt attention.</p>
-                    <br>
-                    <p>Warm Regards</p>
-                    <p>Accounts Payable Team</p><br>
+                    Warm Regards<br>
+                    Accounts Payable Team<br>
 
                     <img src="https://arbestools.frappe.cloud/files/Sudhakar%20Shindhe%20email%20signature.jpg?fid=b97d1774b1"
                         style="max-width: 500px; height: auto;">
@@ -169,7 +167,7 @@ def send_due_invoice_payment_reminder_domestic_customer():
 
             if invoice.customer not in customer_dict:
                 customer_dict[invoice.customer] = {
-                    "customer_name": invoice.customer_name,
+                    "customer_name": (frappe.db.get_value("Customer", invoice.customer, "first_name") + frappe.db.get_value("Customer", invoice.customer, "last_name")) or invoice.customer_name,
                     "customer_email": frappe.db.get_value("Customer", invoice.customer, "email_id"),
                     "invoices": []
                 }
@@ -248,15 +246,17 @@ def send_due_invoice_payment_reminder_domestic_customer():
             }
 
             message_template = f"""
-                <p>Dear <strong>{customer_data["customer_name"]}</strong>,</p>
+                Dear <strong>{customer_data["customer_name"]}</strong>,<br>
 
-                <p>We would like to draw your attention to the following payments, which will fall due within the next seven days as per the agreed payment terms. Kindly arrange for their release by the respective due dates and confirm the scheduled payment dates.</p>
+                We would like to draw your attention to the following payments, which will fall due within the next seven days as per the agreed payment terms. Kindly arrange for their release by the respective due dates and confirm the scheduled payment dates.
+                <br>
 
                 <table border="1" cellpadding="5" cellspacing="0">
                     <tr>
                         <th>Invoice No.</th>
                         <th>Invoice Date</th>
-                        <th>PO No. & Date</th>
+                        <th>PO No</th>
+                        <th>PO Date</th>
                         <th>Invoice Amount</th>
                         <th>Outstanding Amount</th>
                         <th>Due Date</th>
@@ -272,7 +272,8 @@ def send_due_invoice_payment_reminder_domestic_customer():
                     <tr>
                         <td>{invoice["invoice_no"]}</td>
                         <td>{invoice["posting_date"].strftime('%d/%m/%Y')}</td>
-                        <td>{invoice["po_no"]} {"/" + invoice["po_date"].strftime('%d/%m/%Y') if invoice["po_date"] else ''}</td>
+                        <td>{invoice["po_no"]}</td>
+                        <td>{invoice["po_date"].strftime('%d/%m/%Y') if invoice["po_date"] else ''}</td>
                         <td>{currency_symbol} {invoice["grand_total"]:,.2f}</td>
                         <td>{currency_symbol} {invoice["outstanding_amount"]:,.2f}</td>
                         <td>{invoice["due_date"].strftime('%d/%m/%Y')}</td>
@@ -285,30 +286,26 @@ def send_due_invoice_payment_reminder_domestic_customer():
 
             message_template += f"""
                     <tr>
-                        <td colspan="3"><strong>Total</strong></td>
+                        <td colspan="4"><strong>Total</strong></td>
                         <td><strong>{currency_symbol} {total_grand_total:,.2f}</td>
                         <td><strong>{currency_symbol} {total_outstanding_total:,.2f}</td>
                         <td></td>
                     </tr>
                 </table>
-                <p>Copies of the invoices are attached for your reference. Please let us know if any clarification or additional documentation is required to process these payments.</p>
 
-                <p>Please remit the payment to our bank account:</p>
-                <p><strong>Beneficiary:</strong> Arbes Tools Pvt. Ltd.</p>
-                <p><strong>Bank:</strong> UNION BANK OF INDIA</p>
-                <p><strong>Branch:</strong> MAHAPE BRANCH</p>
-                <p><strong>Account No.:</strong> 559605010003018</p>
-                <p><strong>IFSC:</strong>  UBIN0555967</p>
-                <p><strong>SWIFT:</strong> N/A</p>
+                Please let us know if any clarification or additional documentation is required to process these payments.<br>
+                Please remit the payment to our bank account:<br>
+                <strong>Beneficiary:</strong> Arbes Tools Private Limited<br>
+                <strong>Bank:</strong> Union Bank of India<br>
+                <strong>Branch:</strong> Mahape Branch, Navi Mumbai, Maharashtra 400710<br>
+                <strong>Account No.:</strong> 559605010003018<br>
+                <strong>IFSC:</strong> UBIN0555967<br>
 
-                <p>Kindly mention the invoice numbers in the payment reference and share the remittance advice / UTR number once payment is made.</p>
+                We appreciate your prompt attention to this matter and look forward to your confirmation. If payment has already been made, please share the transaction details so we can update our records.
+                <br><br>
 
-                <p>If payment has already been processed, please share the transaction details so that we can reconcile our records.</p>
-
-                <p>Thank you for your continued cooperation.</p>
-                <br>
-                <p>Warm Regards</p>
-                <p>Accounts Payable Team</p><br>
+                Warm Regards<br>
+                Accounts Payable Team<br>
 
                 <img src="https://arbestools.frappe.cloud/files/Sudhakar%20Shindhe%20email%20signature.jpg?fid=b97d1774b1"
                     style="max-width: 500px; height: auto;">
