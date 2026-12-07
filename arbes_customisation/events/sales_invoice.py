@@ -112,8 +112,8 @@ def overdue_invoice_payment_reminder_domestic_customer():
                 if invoices[0].customer_email:
                     frappe.sendmail(
                         sender=["accounts@arbestools.com"],
-                        # recipients=[invoices[0].customer_email],
-                        recipients=["accounts@arbestools.com"],
+                        recipients=[invoices[0].customer_email],
+                        # recipients=["accounts@arbestools.com"],
                         cc=["accounting@arbestools.com"],
                         subject="Payment Reminder – Overdue Invoices",  # noqa: RUF001
                         message=message_template
@@ -323,8 +323,8 @@ def send_due_invoice_payment_reminder_domestic_customer():
             if customer_data["customer_email"]:
                 frappe.sendmail(
                     sender=["accounts@arbestools.com"],
-                    # recipients=[customer_data["customer_email"]],
-                    recipients=["accounts@arbestools.com"],
+                    recipients=[customer_data["customer_email"]],
+                    # recipients=["accounts@arbestools.com"],
                     cc=["accounting@arbestools.com"],
                     subject="Payment Reminder – Invoices Due Within the Next 7 Days | ARBES TOOLS PRIVATE LIMITED",  # noqa: RUF001
                     template="due_invoice_payment_reminder",
