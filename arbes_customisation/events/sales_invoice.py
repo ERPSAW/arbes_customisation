@@ -47,10 +47,10 @@ def overdue_invoice_payment_reminder_domestic_customer():
 
             for customer_name, invoices in customer_dict.items():
                 message_template = f"""
-                    Dear <strong>{invoices[0].customer_full_name or customer_name}</strong>,<br>
+                    Dear <strong>{invoices[0].customer_full_name or customer_name}</strong>,<br><br>
 
-                    We would like to kindly bring to your attention that the invoice(s) listed below remains outstanding beyond the agreed payment terms. We would appreciate your assistance in arranging payment at your earliest convenience and confirming the expected payment date.
-                    <br>
+                    We would like to bring to your kind attention that the invoice(s) listed below remain outstanding beyond the agreed payment terms. We would appreciate your assistance in arranging payment at your earliest convenience and confirming the expected payment date.
+                    <br><br>
 
                     <table border="1" cellpadding="5" cellspacing="0">
                         <tr>
@@ -90,18 +90,20 @@ def overdue_invoice_payment_reminder_domestic_customer():
                             <td></td>
                         </tr>
                     </table>
-                    Please remit the payment to our bank account:<br>
+                    <br>
+                    For your ready reference, our bank details are:<br>
                     <strong>Beneficiary:</strong> Arbes Tools Private Limited<br>
                     <strong>Bank:</strong> Union Bank of India<br>
                     <strong>Branch:</strong> Mahape Branch, Navi Mumbai, Maharashtra 400710<br>
-                    <strong>Account No.:</strong> 559605010003018<br>
                     <strong>IFSC:</strong> UBIN0555967<br>
+                    <strong>Account No.:</strong> 559605010003018<br>
+                    <br>
 
-                    We appreciate your prompt attention to this matter and look forward to your confirmation. If payment has already been made, please share the transaction details so we can update our records.
+                    We appreciate your prompt attention to this matter and look forward to your confirmation. In the event payment has already been made, please share the transaction details so we may update our records.
                     <br><br>
 
-                    Warm Regards<br>
-                    Accounts Payable Team<br>
+                    Thanking you, and with kind regards,<br><br>
+                    Accounts Payable Team<br><br>
 
                     <img src="https://arbestools.frappe.cloud/files/Sudhakar%20Shindhe%20email%20signature.jpg?fid=b97d1774b1"
                         style="max-width: 500px; height: auto;">
@@ -109,15 +111,19 @@ def overdue_invoice_payment_reminder_domestic_customer():
 
                 if invoices[0].customer_email:
                     frappe.sendmail(
+                        sender=["accounts@arbestools.com"],
                         # recipients=[invoices[0].customer_email],
-                        recipients=["opp1@arbestools.com"],
+                        recipients=["accounts@arbestools.com"],
+                        cc=["accounting@arbestools.com"],
                         subject="Payment Reminder – Overdue Invoices",  # noqa: RUF001
                         message=message_template
                     )
                     pass
                 else:
                     frappe.sendmail(
-                        recipients = ["opp1@arbestools.com"],
+                        sender=["accounts@arbestools.com"],
+                        recipients = ["accounts@arbestools.com"],
+                        cc=["accounting@arbestools.com"],
                         subject = "Payment Reminder – Overdue Invoices",  # noqa: RUF001
                         message = message_template
                     )
@@ -246,10 +252,10 @@ def send_due_invoice_payment_reminder_domestic_customer():
             }
 
             message_template = f"""
-                Dear <strong>{customer_data["customer_name"]}</strong>,<br>
+                Dear <strong>{customer_data["customer_name"]}</strong>,<br><br>
 
                 We would like to draw your attention to the following payments, which will fall due within the next seven days as per the agreed payment terms. Kindly arrange for their release by the respective due dates and confirm the scheduled payment dates.
-                <br>
+                <br><br>
 
                 <table border="1" cellpadding="5" cellspacing="0">
                     <tr>
@@ -292,20 +298,23 @@ def send_due_invoice_payment_reminder_domestic_customer():
                         <td></td>
                     </tr>
                 </table>
+                <br>
 
                 Please let us know if any clarification or additional documentation is required to process these payments.<br>
-                Please remit the payment to our bank account:<br>
+                <br>
+                For your ready reference, our bank details are:<br>
                 <strong>Beneficiary:</strong> Arbes Tools Private Limited<br>
                 <strong>Bank:</strong> Union Bank of India<br>
                 <strong>Branch:</strong> Mahape Branch, Navi Mumbai, Maharashtra 400710<br>
-                <strong>Account No.:</strong> 559605010003018<br>
                 <strong>IFSC:</strong> UBIN0555967<br>
+                <strong>Account No.:</strong> 559605010003018<br>
+                <br>
 
                 We appreciate your prompt attention to this matter and look forward to your confirmation. If payment has already been made, please share the transaction details so we can update our records.
                 <br><br>
 
-                Warm Regards<br>
-                Accounts Payable Team<br>
+                Thanking you, and with kind regards,<br><br>
+                Accounts Payable Team<br><br>
 
                 <img src="https://arbestools.frappe.cloud/files/Sudhakar%20Shindhe%20email%20signature.jpg?fid=b97d1774b1"
                     style="max-width: 500px; height: auto;">
@@ -313,15 +322,19 @@ def send_due_invoice_payment_reminder_domestic_customer():
 
             if customer_data["customer_email"]:
                 frappe.sendmail(
+                    sender=["accounts@arbestools.com"],
                     # recipients=[customer_data["customer_email"]],
-                    recipients=["opp1@arbestools.com"],
+                    recipients=["accounts@arbestools.com"],
+                    cc=["accounting@arbestools.com"],
                     subject="Payment Reminder – Invoices Due Within the Next 7 Days | ARBES TOOLS PRIVATE LIMITED",  # noqa: RUF001
                     template="due_invoice_payment_reminder",
                     args=email_data
                 )
             else:
                 frappe.sendmail(
-                    recipients = ["opp1@arbestools.com"],
+                    sender=["accounts@arbestools.com"],
+                    recipients = ["accounts@arbestools.com"],
+                    cc=["accounting@arbestools.com"],
                     subject = "Payment Reminder – Invoices Due Within the Next 7 Days | ARBES TOOLS PRIVATE LIMITED",  # noqa: RUF001
                     message = message_template
                 )
