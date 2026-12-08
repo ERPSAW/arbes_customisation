@@ -147,7 +147,7 @@ scheduler_events = {
     "cron": {
         "0 9 * * *": [
             "arbes_customisation.events.sales_invoice.overdue_invoice_payment_reminder_domestic_customer",
-            "arbes_customisation.events.sales_invoice.send_due_invoice_payment_reminder_domestic_customer"
+            "arbes_customisation.events.sales_invoice.send_due_invoice_payment_reminder_domestic_customer",
         ]
     }
 }
