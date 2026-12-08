@@ -338,7 +338,7 @@ def send_due_invoice_payment_reminder_domestic_customer():
                     subject = "Payment Reminder – Invoices Due Within the Next 7 Days | ARBES TOOLS PRIVATE LIMITED",  # noqa: RUF001
                     message = message_template
                 )
-                frappe.log_error( "Overdue Invoice Payment Reminder", f"No email found for customer: {customer_data["customer_name"]}")
+                frappe.log_error( "Overdue Invoice Payment Reminder", f"No email found for customer: {customer_data['customer_name']}")
 
     except Exception as e:
         frappe.log_error(
