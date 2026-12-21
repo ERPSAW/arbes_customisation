@@ -776,7 +776,7 @@ def overdue_invoice_payment_reminder_international_customer():
 
     try:
 
-        company = "Transmatix" or "ARBES TOOLS PVT LTD"
+        company = "ARBES TOOLS PVT LTD"
 
         currency = frappe.db.get_value(
             "Company",
