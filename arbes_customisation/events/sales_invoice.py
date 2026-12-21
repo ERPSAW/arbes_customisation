@@ -1,5 +1,255 @@
+import json
+import os
+import re
+import uuid
+
 import frappe
+import requests
+from frappe import _
 from frappe.utils import add_days, flt, getdate, now_datetime, nowdate
+from frappe.utils.pdf import get_pdf
+
+# -------------------------------------------------------------------------
+# Google Drive helpers used by international overdue reminder PDFs
+# -------------------------------------------------------------------------
+
+def get_drive_session():
+    connected_app_name = frappe.conf.get("google_drive_connected_app")
+    authorized_user = frappe.conf.get("google_drive_authorized_user")
+
+    if not connected_app_name or not authorized_user:
+        frappe.throw(
+            _("Configure google_drive_connected_app and "
+              "google_drive_authorized_user in site_config.json.")
+        )
+
+    app = frappe.get_doc("Connected App", connected_app_name)
+    session = app.get_oauth2_session(user=authorized_user)
+
+    if not session:
+        frappe.throw(
+            _("Authorize the Google Drive Connected App as the integration user.")
+        )
+
+    return session
+
+
+def drive_request(session, method, url, **kwargs):
+    try:
+        response = session.request(method, url, timeout=120, **kwargs)
+        response.raise_for_status()
+        return response.json()
+    except requests.RequestException:
+        frappe.log_error(
+            title="Google Drive API Error",
+            message=frappe.get_traceback(),
+        )
+        frappe.throw(_("Google Drive request failed. Check Error Log."))
+
+
+def escape_drive_query(value):
+    return str(value).replace("\\", "\\\\").replace("'", "\\'")
+
+
+def find_or_create_folder(session, folder_name, parent_id):
+    url = "https://www.googleapis.com/drive/v3/files"
+    safe_name = escape_drive_query(folder_name)
+    safe_parent_id = escape_drive_query(parent_id)
+
+    result = drive_request(
+        session,
+        "GET",
+        url,
+        params={
+            "q": (
+                f"name = '{safe_name}' "
+                "and mimeType = 'application/vnd.google-apps.folder' "
+                "and trashed = false "
+                f"and '{safe_parent_id}' in parents"
+            ),
+            "fields": "files(id,name)",
+            "pageSize": 100,
+        },
+    )
+
+    if result.get("files"):
+        return result["files"][0]["id"]
+
+    folder = drive_request(
+        session,
+        "POST",
+        url,
+        json={
+            "name": folder_name,
+            "mimeType": "application/vnd.google-apps.folder",
+            "parents": [parent_id],
+        },
+        params={"fields": "id,name"},
+    )
+    return folder["id"]
+
+
+def get_next_filename(session, folder_id, base_name, extension):
+    """Return a unique filename; never overwrite an existing Drive file."""
+    url = "https://www.googleapis.com/drive/v3/files"
+    names = set()
+    page_token = None
+
+    while True:
+        params = {
+            "q": (
+                f"'{escape_drive_query(folder_id)}' in parents "
+                "and trashed = false "
+                f"and name contains '{escape_drive_query(base_name)}'"
+            ),
+            "fields": "files(id,name),nextPageToken",
+            "pageSize": 1000,
+        }
+        if page_token:
+            params["pageToken"] = page_token
+
+        result = drive_request(session, "GET", url, params=params)
+        names.update(item["name"] for item in result.get("files", []))
+        page_token = result.get("nextPageToken")
+        if not page_token:
+            break
+
+    candidate = f"{base_name}{extension}"
+    if candidate not in names:
+        return candidate
+
+    version = 2
+    while True:
+        candidate = f"{base_name}_{version}{extension}"
+        if candidate not in names:
+            return candidate
+        version += 1
+
+
+def upload_bytes(session, folder_id, base_name, content, mime_type):
+    """Upload bytes to Google Drive without replacing previous files."""
+    extension = os.path.splitext(base_name)[1]
+    stem = base_name[:-len(extension)] if extension else base_name
+    filename = get_next_filename(session, folder_id, stem, extension)
+
+    boundary = f"frappe_drive_{uuid.uuid4().hex}"
+    metadata = json.dumps({
+        "name": filename,
+        "parents": [folder_id],
+    }).encode("utf-8")
+
+    body = (  # noqa: UP012
+        f"--{boundary}\r\n"
+        "Content-Type: application/json; charset=UTF-8\r\n\r\n"
+    ).encode("utf-8")
+    body += metadata
+    body += (  # noqa: UP012
+        f"\r\n--{boundary}\r\n"
+        f"Content-Type: {mime_type}\r\n\r\n"
+    ).encode("utf-8")
+    body += content
+    body += f"\r\n--{boundary}--".encode("utf-8")  # noqa: UP012
+
+    try:
+        response = session.post(
+            "https://www.googleapis.com/upload/drive/v3/files",
+            params={
+                "uploadType": "multipart",
+                "fields": "id,name,webViewLink,mimeType",
+            },
+            headers={
+                "Content-Type": f"multipart/related; boundary={boundary}",
+            },
+            data=body,
+            timeout=120,
+        )
+        response.raise_for_status()
+        uploaded = response.json()
+    except requests.RequestException:
+        frappe.log_error(
+            title="Google Drive Upload Error",
+            message=frappe.get_traceback(),
+        )
+        frappe.throw(_("Unable to upload {0} to Google Drive.").format(filename))
+
+    if not uploaded.get("webViewLink"):
+        frappe.throw(
+            _("Google Drive did not return a view URL for {0}.").format(filename)
+        )
+
+    return uploaded
+
+
+def attach_drive_file(invoice, uploaded):
+    """Attach the Google Drive URL to the Sales Invoice as a File record."""
+    existing = frappe.db.exists(
+        "File",
+        {
+            "file_url": uploaded["webViewLink"],
+            "attached_to_doctype": "Sales Invoice",
+            "attached_to_name": invoice.name,
+        },
+    )
+    if existing:
+        return frappe.get_doc("File", existing)
+
+    attachment = frappe.get_doc({
+        "doctype": "File",
+        "file_name": uploaded["name"],
+        "file_url": uploaded["webViewLink"],
+        "is_private": 0,
+        "attached_to_doctype": "Sales Invoice",
+        "attached_to_name": invoice.name,
+    })
+    attachment.insert(ignore_permissions=True)
+    return attachment
+
+def get_next_international_reminder_count(invoice):
+    session = get_drive_session()
+
+    root_id = find_or_create_folder(session, "erpnext", "root")
+    customer_folder_id = find_or_create_folder(
+        session, invoice.customer, root_id
+    )
+
+    url = "https://www.googleapis.com/drive/v3/files"
+    page_token = None
+    highest_count = 0
+    invoice_prefix = f"{invoice.name}_"
+
+    while True:
+        params = {
+            "q": (
+                f"'{escape_drive_query(customer_folder_id)}' in parents "
+                "and trashed = false "
+                "and mimeType != 'application/vnd.google-apps.folder'"
+            ),
+            "fields": "files(id,name),nextPageToken",
+            "pageSize": 1000,
+        }
+
+        if page_token:
+            params["pageToken"] = page_token
+
+        result = drive_request(session, "GET", url, params=params)
+
+        for drive_file in result.get("files", []):
+            filename = drive_file.get("name", "")
+
+            if not filename.startswith(invoice_prefix):
+                continue
+
+            match = re.search(r"_(\d+)\.pdf$", filename, re.IGNORECASE)
+
+            if match:
+                highest_count = max(highest_count, int(match.group(1)))
+
+        page_token = result.get("nextPageToken")
+
+        if not page_token:
+            break
+
+    return highest_count + 1
 
 
 def overdue_invoice_payment_reminder_domestic_customer():
@@ -118,7 +368,6 @@ def overdue_invoice_payment_reminder_domestic_customer():
                         subject="Payment Reminder – Overdue Invoices",  # noqa: RUF001
                         message=message_template
                     )
-                    pass
                 else:
                     frappe.sendmail(
                         sender="accounts@arbestools.com",
@@ -127,9 +376,9 @@ def overdue_invoice_payment_reminder_domestic_customer():
                         subject = "Payment Reminder – Overdue Invoices",  # noqa: RUF001
                         message = message_template
                     )
-                    frappe.log_error( "Overdue Invoice Payment Reminder", f"No email found for customer: {customer_name}")
+                    frappe.log_error( "Overdue Invoice Payment Reminder Domestic Customer", f"No email found for customer: {customer_name}")
         except Exception as e:
-            frappe.log_error( "Error Overdue Invoice Payment Reminder", f"Error in sending overdue invoice payment reminder: {str(e)}")  # noqa: RUF010
+            frappe.log_error( "Error Overdue Invoice Payment Reminder Domestic Customer", f"Error in sending overdue invoice payment reminder: {str(e)}")  # noqa: RUF010
 
 
 def send_due_invoice_payment_reminder_domestic_customer():
@@ -345,3 +594,262 @@ def send_due_invoice_payment_reminder_domestic_customer():
             "Error in send_due_invoice_payment_reminder_domestic_customer",
             f"Error in sending due invoice payment reminder: {str(e)}"  # noqa: RUF010
         )
+
+
+def generate_international_overdue_reminder_pdf(
+    invoice,
+    reminder_count
+):
+    """
+    Generate one PDF for one Sales Invoice
+    using the separate HTML template.
+    """
+
+    template_path = frappe.get_app_path(
+        "arbes_customisation",
+        "events",
+        "html",
+        "overdue_invoice_payment_reminder.html"
+    )
+
+    if not os.path.isfile(template_path):
+        frappe.throw(
+            _("Overdue reminder HTML template not found.")
+        )
+
+    with open(template_path, "r", encoding="utf-8") as file:  # noqa: UP015
+        html_template = file.read()
+
+    context = {
+        "doc": invoice,
+        "reminder_count": reminder_count,
+        "reminder_date": getdate(nowdate()).strftime("%Y-%m-%d"),
+        "outstanding_amount": invoice.outstanding_amount,
+        "overdue_days": (
+            getdate(now_datetime()) - getdate(invoice.due_date)
+        ).days
+    }
+
+    html = frappe.render_template(
+        html_template,
+        context
+    )
+
+    pdf = get_pdf(
+        html,
+        options={
+            "page-size": "A4",
+            "orientation": "Portrait",
+            "margin-top": "12mm",
+            "margin-bottom": "12mm",
+            "margin-left": "12mm",
+            "margin-right": "12mm"
+        }
+    )
+
+    if not pdf:
+        frappe.throw(
+            _("Unable to generate overdue reminder PDF for {0}").format(
+                invoice.name
+            )
+        )
+
+    return pdf
+
+
+def upload_international_reminder_to_drive(
+    invoice,
+    pdf,
+    reminder_count
+):
+    """
+    Upload the reminder PDF into:
+
+    erpnext / Customer / Invoice_Reminder.pdf
+    """
+
+    session = get_drive_session()
+
+    # Root folder
+    root_id = find_or_create_folder(
+        session,
+        "erpnext",
+        "root"
+    )
+
+    # Customer folder
+    customer_folder_id = find_or_create_folder(
+        session,
+        invoice.customer,
+        root_id
+    )
+
+    # Filename components
+    overdue_date = str(invoice.due_date)
+
+    outstanding = f"{flt(invoice.outstanding_amount):.2f}"
+
+    base_name = (
+        f"{invoice.name}_"
+        f"{overdue_date}_"
+        f"{outstanding}_"
+        f"{reminder_count}.pdf"
+    )
+
+    # Upload PDF using existing Google Drive helper
+    uploaded = upload_bytes(
+        session,
+        customer_folder_id,
+        base_name,
+        pdf,
+        "application/pdf"
+    )
+
+    # Attach Drive URL to Sales Invoice
+    attach_drive_file(
+        invoice,
+        uploaded
+    )
+
+    return uploaded
+
+
+@frappe.whitelist()
+def overdue_invoice_payment_reminder_international_customer():
+    """
+    Every Monday:
+    1. Find overdue international invoices.
+    2. Generate individual reminder PDFs.
+    3. Upload PDFs to Google Drive.
+    """
+
+    if now_datetime().weekday() != 0:
+        return {
+            "success": True,
+            "message": "Today is not Monday."
+        }
+
+    try:
+
+        company = "ARBES TOOLS PVT LTD"
+
+        currency = frappe.db.get_value(
+            "Company",
+            company,
+            "default_currency"
+        )
+
+        if not currency:
+            frappe.throw(
+                _("Default currency not configured for {0}").format(
+                    company
+                )
+            )
+
+        sql_query = """
+            SELECT
+                si.name,
+                si.customer,
+                si.customer_name,
+                si.company,
+                si.currency,
+                si.posting_date,
+                si.due_date,
+                si.rounded_total AS grand_total,
+                si.outstanding_amount,
+                si.po_no,
+                si.po_date
+
+            FROM
+                `tabSales Invoice` si
+
+            WHERE
+                si.docstatus = 1
+                AND si.outstanding_amount > 0
+                AND si.due_date >= CURDATE()
+                AND si.is_return = 0
+                AND si.currency != %s
+                AND si.company = %s
+
+            ORDER BY
+                si.customer,
+                si.due_date ASC
+        """
+
+        results = frappe.db.sql(
+            sql_query,
+            (currency, company),
+            as_dict=True
+        )
+
+        summary = {
+            "total_invoices": len(results),
+            "successful": 0,
+            "failed": 0,
+            "skipped": 0,
+            "details": []
+        }
+
+        for row in results:
+
+            try:
+
+                # Get complete Sales Invoice document
+                invoice = frappe.get_doc(
+                    "Sales Invoice",
+                    row.name
+                )
+
+                # Next reminder number
+                reminder_count = get_next_international_reminder_count(invoice)
+
+                # Generate individual invoice PDF
+                pdf = generate_international_overdue_reminder_pdf(
+                    invoice,
+                    reminder_count
+                )
+
+                # Upload PDF to Google Drive
+                uploaded = upload_international_reminder_to_drive(
+                    invoice,
+                    pdf,
+                    reminder_count
+                )
+
+                summary["successful"] += 1
+
+                summary["details"].append({
+                    "invoice": invoice.name,
+                    "customer": invoice.customer,
+                    "email": row.customer_email,
+                    "reminder_count": reminder_count,
+                    "file_name": uploaded["name"],
+                    "drive_url": uploaded["webViewLink"],
+                    "status": "Success"
+                })
+
+            except Exception:
+
+                summary["failed"] += 1
+
+                frappe.log_error(
+                    title=(
+                        "International Overdue Reminder Error - "
+                        + row.name
+                    ),
+                    message=frappe.get_traceback()
+                )
+
+                summary["details"].append({
+                    "invoice": row.name,
+                    "status": "Failed",
+                    "message": frappe.get_traceback()
+                })
+
+        frappe.log_error(
+            title="International Overdue Reminder Summary",
+            message=str(summary)
+        )
+
+    except Exception as e:
+        frappe.log_error("Error Overdue Invoice Payment Reminder International Customer", str(e))

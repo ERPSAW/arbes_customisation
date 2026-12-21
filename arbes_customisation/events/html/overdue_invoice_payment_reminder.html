@@ -1,0 +1,545 @@
+
+<style>
+    @page {
+        size: A4 portrait;
+        margin: 2mm 12mm 18mm 12mm;
+        padding: 0 !important;
+    }
+
+    .print-format {
+        padding: 0 !important;
+    }
+
+    * {
+        box-sizing: border-box;
+    }
+
+    body {
+        font-size: 11px;
+        color: #222222;
+        margin: 0;
+        padding: 0;
+        font-family: Arial, sans-serif;
+    }
+
+    .letterhead {
+        width: 100%;
+        margin-bottom: 28px;
+        border-collapse: collapse;
+    }
+
+    .letterhead td {
+        border: none !important;
+        vertical-align: top;
+        padding: 0;
+    }
+
+    .logo-cell {
+        width: auto;
+        white-space: nowrap;
+    }
+
+    .company-logo {
+        height: 90px;
+        width: auto;
+        object-fit: contain;
+    }
+
+    .company-details {
+        text-align: center;
+    }
+
+    .company-title {
+        margin: 0;
+        font-size: 18px;
+        font-weight: bold;
+        color: #002F6A !important;
+        white-space: nowrap;
+    }
+
+    .company-info {
+        font-size: 11px;
+        margin: 4px 0 0;
+        line-height: 1.5;
+        color: #002F6A !important;
+    }
+
+    .right-space {
+        width: 30px;
+    }
+
+    .document-details {
+        width: 100%;
+        margin-top: 20px;
+        margin-bottom: 18px;
+        border-collapse: collapse;
+    }
+
+    .document-details td {
+        border: none !important;
+        padding: 4px 2px;
+        font-size: 11px;
+        vertical-align: top;
+    }
+
+    .reference-number {
+        font-size: 12px;
+        margin-bottom: 14px;
+    }
+
+    .customer-details {
+        font-size: 12px;
+        line-height: 1.5;
+        text-transform: uppercase;
+    }
+
+    .date-details {
+        text-align: right;
+        font-size: 12px;
+    }
+
+    .attention {
+        text-align: center;
+        margin-top: 18px;
+        margin-bottom: 20px;
+        font-size: 12px;
+    }
+
+    .letter-content {
+        font-size: 12px;
+        line-height: 1.6;
+        text-align: justify;
+    }
+
+    .letter-content p {
+        margin: 0 0 13px 0;
+    }
+
+    .greeting {
+        margin-bottom: 15px !important;
+    }
+
+    .invoice-table {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+        margin: 14px 0 15px;
+        font-size: 10.5px;
+    }
+
+    .invoice-table th,
+    .invoice-table td {
+        border: 1px solid #555 !important;
+        padding: 7px 4px;
+        text-align: center;
+        vertical-align: middle;
+        word-wrap: break-word;
+    }
+
+    .invoice-table th {
+        font-size: 10.5px;
+        font-weight: bold;
+        background-color: #f4f4f4 !important;
+        color: #222 !important;
+    }
+
+    .invoice-table .amount {
+        text-align: right;
+        padding-right: 7px;
+    }
+
+    .invoice-table .total-row td {
+        font-weight: bold;
+        background-color: #f4f4f4 !important;
+    }
+
+    .payment-details {
+        width: 100%;
+        margin-top: 12px;
+        margin-bottom: 12px;
+        border-collapse: collapse;
+    }
+
+    .payment-details td {
+        border: none !important;
+        padding: 5px 2px;
+        font-size: 12px;
+        vertical-align: top;
+    }
+
+    .bank-label {
+        font-weight: bold;
+        white-space: nowrap;
+    }
+
+    .bank-heading {
+        margin-top: 12px !important;
+        margin-bottom: 10px !important;
+    }
+
+    .signature-section {
+        margin-top: 22px;
+        font-size: 12px;
+        line-height: 1.7;
+    }
+
+    .signature-name {
+        margin-top: 45px;
+        font-weight: normal;
+    }
+
+    @media print {
+        @page {
+            size: A4 portrait;
+            margin: 2mm 12mm 18mm 12mm;
+            padding: 0 !important;
+        }
+
+        .print-format {
+            padding: 0 !important;
+        }
+
+        body {
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+        }
+
+        .invoice-table tr {
+            page-break-inside: avoid;
+            break-inside: avoid;
+        }
+
+        .letterhead {
+            page-break-inside: avoid;
+        }
+    }
+
+    /* FOOTER */
+    .company-footer {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        width: 100%;
+        font-family: Arial, sans-serif;
+        font-size: 11px;
+        line-height: 1.4;
+        color: #222;
+        border-collapse: collapse;
+        table-layout: fixed;
+    }
+
+    .company-footer td {
+        border: none !important;
+        vertical-align: top;
+        padding: 0;
+    }
+
+    .footer-left {
+        width: 65%;
+        text-align: left;
+    }
+
+    .footer-right {
+        width: 35%;
+        text-align: left;
+        white-space: nowrap;
+    }
+</style>
+
+
+{# DOCUMENT VALUES #}
+
+{% set customer_name = doc.get("customer_name") or doc.get("customer") or "" %}
+
+{% set document_date = doc.get("posting_date") %}
+
+{% set reminder_date = reminder_date or frappe.utils.today() %}
+
+{% set reminder_count = reminder_count or 1 %}
+
+{% set currency = doc.get("currency") or "EUR" %}
+
+{% set outstanding = outstanding_amount if outstanding_amount is defined else doc.get("outstanding_amount") %}
+
+{% set overdue_days = overdue_days if overdue_days is defined else 0 %}
+
+{% set invoice_rows = [{
+    "name": doc.get("name"),
+    "invoice_date": doc.get("posting_date"),
+    "due_date": doc.get("due_date"),
+    "po_no": doc.get("po_no") or "",
+    "po_date": doc.get("po_date") or "",
+    "grand_total": doc.get("rounded_total") or 0,
+    "outstanding_amount": outstanding,
+    "currency": currency,
+    "awb_no": doc.get("awb_no") or doc.get("custom_awb_no") or ""
+}] %}
+
+
+{% set ns = namespace(total=0) %}
+
+
+<!-- COMPANY LETTERHEAD -->
+
+<table class="letterhead">
+    <tbody>
+        <tr>
+            <td class="logo-cell">
+                <img
+                    src="https://arbes.frappe.cloud/files/letter_head.jpg"
+                    alt="Company Logo"
+                    class="company-logo"
+                >
+            </td>
+        </tr>
+    </tbody>
+</table>
+
+
+<!-- REFERENCE NUMBER, CUSTOMER AND DATE -->
+
+<table class="document-details">
+    <tbody>
+        <tr>
+            <td style="width: 65%;" style="padding-left: 0px !important;">
+
+                <div class="reference-number">
+                    Ref. No: {{ doc.customer }}
+                </div>
+
+                <div class="customer-details">
+                    {{ customer_name }}
+                </div>
+
+            </td>
+
+            <td class="date-details" style="width: 35%;">
+
+                <strong>Date:</strong>
+                {{ frappe.utils.formatdate(reminder_date, "dd-MM-yyyy") }}
+
+            </td>
+        </tr>
+    </tbody>
+</table>
+
+
+<!-- LETTER BODY -->
+
+<div class="letter-content">
+
+    <p class="greeting">
+        Kind Attn: {% if doc.contact_display %} {{ doc.contact_display }} {% else %} Manager - Finance {%endif%}
+    </p>
+
+    <p class="greeting">
+        Dear Sir,
+    </p>
+
+    <p>
+        We refer to our supply of equipment as per the below details.
+        We would like to bring to your kind attention that the following
+        invoice remains outstanding beyond the agreed payment terms.
+    </p>
+
+
+    <!-- INVOICE DETAILS TABLE -->
+
+    <table class="invoice-table">
+
+        <thead>
+            <tr>
+                <th style="width: 5%;">Sr. No.</th>
+
+                <th style="width: 15%;">Invoice No.</th>
+
+                <th style="width: 10%;">Invoice Date</th>
+
+                <th style="width: 15%;">PO No.</th>
+
+                <th style="width: 10%;">PO Date</th>
+
+                <th style="width: 20%;">Invoice Amount<br>{{ currency }}</th>
+
+                <th style="width: 20%;">Outstanding Amount<br>{{ currency }}</th>
+
+                <th style="width: 10%;">Due Date</th>
+            </tr>
+        </thead>
+
+        <tbody>
+
+            {% for row in invoice_rows %}
+
+                {% set total_amount = row.get("grand_total") or 0 %}
+                {% set amount = row.get("outstanding_amount") or 0 %}
+
+                {% set ns.total = ns.total + (amount | float) %}
+
+                <tr>
+                    <td>{{ loop.index }}</td>
+
+                    <td>{{ row.get("name") or "" }}</td>
+
+                    <td>
+                        {% set invoice_date = row.get("invoice_date") %}
+                        {{ frappe.utils.formatdate(invoice_date, "dd-MM-yyyy") if invoice_date else "" }}
+                    </td>
+
+                    <td>
+                        {{ row.get("po_no") or "" }}
+                    </td>
+
+                    <td>
+                        {% set po_date = row.get("po_date") %}
+                        {{ frappe.utils.formatdate(po_date, "dd-MM-yyyy") if po_date else "" }}
+                    </td>
+
+                    <td class="amount">
+                        {{ frappe.utils.fmt_money(total_amount, currency=currency) }}
+                    </td>
+
+                    <td class="amount">
+                        {{ frappe.utils.fmt_money(amount, currency=currency) }}
+                    </td>
+
+                    <td>
+                        {% set due_date = row.get("due_date") %}
+                        {{ frappe.utils.formatdate(due_date, "dd-MM-yyyy") if due_date else "" }}
+                    </td>
+                </tr>
+
+            {% endfor %}
+
+            <tr class="total-row">
+
+                <td colspan="6" style="text-align: right;">
+                    Total Outstanding
+                </td>
+
+                <td class="amount">
+                    {{ frappe.utils.fmt_money(ns.total, currency=currency) }}
+                </td>
+
+                <td></td>
+
+            </tr>
+
+        </tbody>
+
+    </table>
+
+
+    <!-- PAYMENT REQUEST -->
+
+    <p>
+        The above payment is now overdue.
+    </p>
+
+    <p>
+        We request you to kindly confirm transfer details to our UNION BANK OF INDIA Bank account once the subject payment has been effected so that we may update our bankers accordingly.
+    </p>
+
+    <p class="bank-heading">
+        For your ready reference, our bank details are as follows:
+    </p>
+
+
+    <!-- BANK DETAILS -->
+
+    <table class="payment-details">
+        <tbody>
+
+            <tr>
+                <td>
+                    <span class="bank-label">Beneficiary:</span>
+                </td>
+
+                <td>
+                    ARBES TOOLS PRIVATE LIMITED
+                </td>
+
+                <td colspan="2">
+                </td>
+            </tr>
+
+            <tr>
+                <td style="width: 13%;">
+                    <span class="bank-label">Bankers:</span>
+                </td>
+
+                <td style="width: 42%;">
+                    UNION BANK OF INDIA
+                </td>
+
+                <td style="width: 12%;">
+                    <span class="bank-label">Branch:</span>
+                </td>
+
+                <td style="width: 33%;">
+                    VASHI, NAVI MUMBAI, INDIA
+                </td>
+            </tr>
+
+            <tr>
+                <td>
+                    <span class="bank-label">SWIFT Code:</span>
+                </td>
+
+                <td>
+                    UBININBBVAT
+                </td>
+
+                <td>
+                    <span class="bank-label">Acct. No:</span>
+                </td>
+
+                <td>
+                    317704010011010
+                </td>
+            </tr>
+
+        </tbody>
+    </table>
+
+
+    <!-- CLOSING -->
+
+    <div class="signature-section">
+
+        <p>
+            Thanking you, we remain,
+        </p>
+
+        <p>
+            Yours faithfully,<br>
+            For ARBES TOOLS PVT. LTD.
+        </p>
+
+        <div class="signature-name">
+            Shantanu Sathe
+        </div>
+
+    </div>
+
+</div>
+
+
+<!-- COMPANY FOOTER -->
+<table class="company-footer">
+    <tbody>
+        <tr>
+            <td class="footer-left">
+                Plot No. D29/8, T.T.C. Industrial Area<br>
+                Turbhe M.I.D.C., Navi Mumbai<br>
+                Maharashtra – 400705 INDIA
+            </td>
+
+            <td class="footer-right">
+                Tel: +91-22-69152900 upto 2929<br>
+                Fax: +91-22-23870903<br>
+                E-mail: softgels@arbestools.com
+            </td>
+        </tr>
+    </tbody>
+</table>
