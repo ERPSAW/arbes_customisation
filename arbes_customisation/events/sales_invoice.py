@@ -312,7 +312,7 @@ def overdue_invoice_payment_reminder_domestic_customer():
                     si.name,
                     si.posting_date,
                     si.due_date,
-                    si.rounded_total as grand_total,
+                    si.rounded_total or si.grand_total as grand_total,
                     si.outstanding_amount,
                     si.customer_name,
                     si.po_no,
@@ -485,7 +485,7 @@ def send_due_invoice_payment_reminder_domestic_customer():
 
                 invoice_schedule_list = []
 
-                remaining_paid = (flt(si_doc.rounded_total) - flt(si_doc.outstanding_amount))
+                remaining_paid = (flt(si_doc.rounded_total or si_doc.grand_total) - flt(si_doc.outstanding_amount))
 
                 payment_schedules = sorted(si_doc.payment_schedule, key=lambda x: getdate(x.due_date))
 
@@ -510,7 +510,7 @@ def send_due_invoice_payment_reminder_domestic_customer():
                             "po_no": si_doc.po_no,
                             "po_date": si_doc.po_date,
                             "posting_date": si_doc.posting_date,
-                            "grand_total": si_doc.rounded_total,
+                            "grand_total": si_doc.rounded_total or si_doc.grand_total,
                             "due_date": ps.due_date,
                             "payment_term": ps.payment_term,
                             "outstanding_amount": schedule_outstanding
@@ -800,7 +800,7 @@ def overdue_invoice_payment_reminder_international_customer():
                 si.currency,
                 si.posting_date,
                 si.due_date,
-                si.rounded_total AS grand_total,
+                si.rounded_total or si.grand_total AS grand_total,
                 si.outstanding_amount,
                 si.po_no,
                 si.po_date
