@@ -766,7 +766,7 @@ def overdue_invoice_payment_reminder_international_customer():
             WHERE
                 si.docstatus = 1
                 AND si.outstanding_amount > 0
-                AND si.due_date >= CURDATE()
+                AND si.due_date < CURDATE()
                 AND si.is_return = 0
                 AND si.currency != %s
                 AND si.company = %s
