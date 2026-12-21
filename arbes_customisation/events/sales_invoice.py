@@ -89,6 +89,43 @@ def find_or_create_folder(session, folder_name, parent_id):
     return folder["id"]
 
 
+def get_customer_payment_reminder_folder_id(session, customer):
+    """
+    Return customer folder ID:
+
+    ERPNext_Linkfiles /
+        ERPNext_Accounts /
+            Customer Payment Reminders /
+                Customer Name
+    """
+
+    root_id = find_or_create_folder(
+        session,
+        "ERPNext_Linkfiles",
+        "root"
+    )
+
+    accounts_id = find_or_create_folder(
+        session,
+        "ERPNext_Accounts",
+        root_id
+    )
+
+    reminders_id = find_or_create_folder(
+        session,
+        "Customer Payment Reminders",
+        accounts_id
+    )
+
+    customer_folder_id = find_or_create_folder(
+        session,
+        customer,
+        reminders_id
+    )
+
+    return customer_folder_id
+
+
 def get_next_filename(session, folder_id, base_name, extension):
     """Return a unique filename; never overwrite an existing Drive file."""
     url = "https://www.googleapis.com/drive/v3/files"
@@ -204,12 +241,13 @@ def attach_drive_file(invoice, uploaded):
     attachment.insert(ignore_permissions=True)
     return attachment
 
+
 def get_next_international_reminder_count(invoice):
     session = get_drive_session()
 
-    root_id = find_or_create_folder(session, "erpnext", "root")
-    customer_folder_id = find_or_create_folder(
-        session, invoice.customer, root_id
+    customer_folder_id = get_customer_payment_reminder_folder_id(
+        session,
+        invoice.customer
     )
 
     url = "https://www.googleapis.com/drive/v3/files"
@@ -231,7 +269,12 @@ def get_next_international_reminder_count(invoice):
         if page_token:
             params["pageToken"] = page_token
 
-        result = drive_request(session, "GET", url, params=params)
+        result = drive_request(
+            session,
+            "GET",
+            url,
+            params=params
+        )
 
         for drive_file in result.get("files", []):
             filename = drive_file.get("name", "")
@@ -239,10 +282,17 @@ def get_next_international_reminder_count(invoice):
             if not filename.startswith(invoice_prefix):
                 continue
 
-            match = re.search(r"_(\d+)\.pdf$", filename, re.IGNORECASE)
+            match = re.search(
+                r"_(\d+)\.pdf$",
+                filename,
+                re.IGNORECASE
+            )
 
             if match:
-                highest_count = max(highest_count, int(match.group(1)))
+                highest_count = max(
+                    highest_count,
+                    int(match.group(1))
+                )
 
         page_token = result.get("nextPageToken")
 
@@ -657,36 +707,31 @@ def generate_international_overdue_reminder_pdf(
     return pdf
 
 
+
 def upload_international_reminder_to_drive(
     invoice,
     pdf,
     reminder_count
 ):
     """
-    Upload the reminder PDF into:
+    Upload reminder PDF into:
 
-    erpnext / Customer / Invoice_Reminder.pdf
+    ERPNext_Linkfiles /
+        ERPNext_Accounts /
+            Customer Payment Reminders /
+                Customer /
+                    Invoice_Reminder.pdf
     """
 
     session = get_drive_session()
 
-    # Root folder
-    root_id = find_or_create_folder(
+    # Get customer-specific folder
+    customer_folder_id = get_customer_payment_reminder_folder_id(
         session,
-        "erpnext",
-        "root"
+        invoice.customer
     )
 
-    # Customer folder
-    customer_folder_id = find_or_create_folder(
-        session,
-        invoice.customer,
-        root_id
-    )
-
-    # Filename components
     overdue_date = str(invoice.due_date)
-
     outstanding = f"{flt(invoice.outstanding_amount):.2f}"
 
     base_name = (
@@ -696,7 +741,7 @@ def upload_international_reminder_to_drive(
         f"{reminder_count}.pdf"
     )
 
-    # Upload PDF using existing Google Drive helper
+    # Upload without overwriting previous reminders
     uploaded = upload_bytes(
         session,
         customer_folder_id,
@@ -705,7 +750,7 @@ def upload_international_reminder_to_drive(
         "application/pdf"
     )
 
-    # Attach Drive URL to Sales Invoice
+    # Attach Google Drive URL to Sales Invoice
     attach_drive_file(
         invoice,
         uploaded
@@ -731,7 +776,7 @@ def overdue_invoice_payment_reminder_international_customer():
 
     try:
 
-        company = "ARBES TOOLS PVT LTD"
+        company = "Transmatix" or "ARBES TOOLS PVT LTD"
 
         currency = frappe.db.get_value(
             "Company",
