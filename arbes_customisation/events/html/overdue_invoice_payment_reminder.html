@@ -261,6 +261,8 @@
 
 {% set outstanding = outstanding_amount if outstanding_amount is defined else doc.get("outstanding_amount") %}
 
+{% set grand_total = doc.get("grand_total") if doc.get("disable_rounded_total") == 0 else doc.get("rounded_total") %}
+
 {% set overdue_days = overdue_days if overdue_days is defined else 0 %}
 
 {% set invoice_rows = [{
@@ -269,7 +271,7 @@
     "due_date": doc.get("due_date"),
     "po_no": doc.get("po_no") or "",
     "po_date": doc.get("po_date") or "",
-    "grand_total": doc.get("rounded_total") or 0,
+    "grand_total": grand_total,
     "outstanding_amount": outstanding,
     "currency": currency,
     "awb_no": doc.get("awb_no") or doc.get("custom_awb_no") or ""

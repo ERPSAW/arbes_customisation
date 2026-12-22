@@ -475,8 +475,20 @@ def send_due_invoice_payment_reminder_domestic_customer():
         for invoice in results:
 
             if invoice.customer not in customer_dict:
+                customer_name = frappe.db.get_value(
+                    "Customer",
+                    invoice.customer,
+                    ["first_name", "last_name"],
+                    as_dict=True
+                )
+
+                full_name = " ".join(filter(None, [
+                    customer_name.first_name,
+                    customer_name.last_name
+                ])) or invoice.customer_name
+
                 customer_dict[invoice.customer] = {
-                    "customer_name": (frappe.db.get_value("Customer", invoice.customer, "first_name") + frappe.db.get_value("Customer", invoice.customer, "last_name")) or invoice.customer_name,
+                    "customer_name": full_name,
                     "customer_email": frappe.db.get_value("Customer", invoice.customer, "email_id"),
                     "invoices": []
                 }
@@ -880,7 +892,6 @@ def overdue_invoice_payment_reminder_international_customer():
                 summary["details"].append({
                     "invoice": invoice.name,
                     "customer": invoice.customer,
-                    "email": row.customer_email,
                     "reminder_count": reminder_count,
                     "file_name": uploaded["name"],
                     "drive_url": uploaded["webViewLink"],
